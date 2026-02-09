@@ -297,12 +297,14 @@ void *pvReturn = NULL;
 	{
 		if( pvReturn == NULL )
 		{
-			extern void vApplicationMallocFailedHook( void );
-			vApplicationMallocFailedHook();
+			extern void vApplicationMallocFailedHook( size_t xWantedSize, size_t freeHeapSize );
+			vApplicationMallocFailedHook(xWantedSize, xFreeBytesRemaining);
 		}
 		else
 		{
 			mtCOVERAGE_TEST_MARKER();
+            extern void vApplicationMallocLargeSizeHook( size_t xWantedSize, size_t freeHeapSize );
+            vApplicationMallocLargeSizeHook( xWantedSize, xFreeBytesRemaining );
 		}
 	}
 	#endif

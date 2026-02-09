@@ -5,6 +5,9 @@
 #include "dhcpd_api.h"
 #include "netif/ethernetif.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef enum {
     SYSPARAM_ERR_NONE          = 0,
@@ -129,6 +132,10 @@ int sysparam_dhcpd_cfg_get(server_config_t *cfg);
   int sysparam_sntp_cfg_get(sntp_config_t *cfg);
 #endif
 
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* __SYSTEM_PARAMETER_H__ */
 

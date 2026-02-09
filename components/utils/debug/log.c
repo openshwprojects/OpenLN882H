@@ -47,7 +47,7 @@ static void dump_hex(uint8_t level, const uint8_t *buf, uint32_t size, uint32_t 
 
     for (i = 0; i < size; i += number)
     {
-        LOG(level, "%08X: ", i);
+        LOG(level, "%08lX: ", i);
 
         for (j = 0; j < number; j++)
         {
