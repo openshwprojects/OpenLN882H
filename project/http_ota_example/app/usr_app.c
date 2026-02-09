@@ -195,14 +195,14 @@ static void wifi_init_ap(void)
 
     snprintf(&g_softap_ssid[strlen(DEFAULT_SSID_PREFIX)], 5, "%02X%02X", mac_addr[4],mac_addr[5]);
     ap_cfg.ext_cfg.psk_value = NULL;
-    if ((strlen(ap_cfg.pwd) != 0) &&
-        (ap_cfg.ext_cfg.authmode != WIFI_AUTH_OPEN) &&
-        (ap_cfg.ext_cfg.authmode != WIFI_AUTH_WEP)) {
+    if (strlen(ap_cfg.pwd) != 0) {
         memset(psk_value, 0, sizeof(psk_value));
         if (0 == ln_psk_calc(ap_cfg.ssid, ap_cfg.pwd, psk_value, sizeof (psk_value))) {
             ap_cfg.ext_cfg.psk_value = psk_value;
             hexdump(LOG_LVL_INFO, "psk value ", psk_value, sizeof(psk_value));
         }
+    } else {
+        ap_cfg.ext_cfg.authmode = WIFI_AUTH_OPEN;
     }
 
     //3. wifi softAP start
