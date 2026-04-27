@@ -216,6 +216,8 @@ target_include_directories(${lwip_static_target}
     include/posix
     include/posix/sys
     port/ln_osal/include
+    ${COMP_KV_DIR}/kv
+    ${COMP_KV_DIR}/kv_port
     ${COMP_DHCPD_DIR}
     ${COMP_WIFI_DIR}/wifi_manager
     ${COMP_KERNEL_DIR}

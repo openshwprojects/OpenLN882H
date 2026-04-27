@@ -50,7 +50,18 @@ extern "C" {
 #endif
 
 /** period (in seconds) of the application calling dhcp_coarse_tmr() */
+#ifndef DHCP_COARSE_TIMER_SECS
 #define DHCP_COARSE_TIMER_SECS  60
+#endif
+
+#ifndef LWIP_CONFIG_FAST_DHCP
+#define LWIP_CONFIG_FAST_DHCP      1
+#endif
+
+#ifndef LWIP_DHCP_SECONDS_ELAPSE
+#define LWIP_DHCP_SECONDS_ELAPSE   1
+#endif
+
 /** period (in milliseconds) of the application calling dhcp_coarse_tmr() */
 #define DHCP_COARSE_TIMER_MSECS (DHCP_COARSE_TIMER_SECS * 1000UL)
 /** period (in milliseconds) of the application calling dhcp_fine_tmr() */
@@ -98,6 +109,9 @@ struct dhcp
   ip4_addr_t offered_si_addr;
   char boot_file_name[DHCP_BOOT_FILE_LEN];
 #endif /* LWIP_DHCP_BOOTPFILE */
+#if LWIP_DHCP_SECONDS_ELAPSE
+  u32_t seconds_elapsed;    //tuya: dhcp Seconds Elasped
+#endif /* LWIP_DHCP_SECONDS_ELAPSE */
 };
 
 

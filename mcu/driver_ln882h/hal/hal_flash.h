@@ -13,8 +13,9 @@
 
 /****************************  Manufacturer ID Define  ************************/
 #define TH25Q16HB    0xEB
-#define GD25WQ16E    0xC8
+#define TH25Q16UC    0xCD
 #define GT25Q16B_MID 0xC4
+#define GD25WQ16E    0xC8
 
 /****************************  Data types and Macros  ************************/
 #define FLASH_QUAD_READ_DUMMY_CLOCKS    8
@@ -95,6 +96,18 @@ typedef union
       uint8_t CMP   : 1;// 
       uint8_t Res3  : 1;
   }bits;
+
+  struct
+  {
+      uint8_t SRP1  : 1;// 
+      uint8_t QE    : 1;//Quad Enable
+      uint8_t DC    : 1;//Dummy Clock Cycle Control for Fast Read
+      uint8_t LB1   : 1;//Lock OTP1    
+      uint8_t LB2   : 1;//Lock OTP2    
+      uint8_t LB3   : 1;//Lock OTP3    
+      uint8_t CMP   : 1;// 
+      uint8_t SUS   : 1;
+  }bits_THU16;
   uint8_t reg2_data;
 } flash_status_reg2_t;
 
@@ -129,7 +142,7 @@ void     hal_flash_write_enable(void);
 void     hal_flash_write_enable_for_volatile_sr(void);
 void     hal_flash_write_disable(void);
 
-void     hal_flash_lock_otp(void);
+void     hal_flash_lock_otp(uint8_t otp_area_num);
 uint8_t  hal_flash_get_otp_state(void);
 void     hal_flash_quad_mode_enable(uint8_t enable);
 void     hal_flash_operation_wait(void);

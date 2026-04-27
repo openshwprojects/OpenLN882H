@@ -805,26 +805,38 @@ void hal_flash_write_disable(void)
 
 /**
  * @brief Flash One Time Program(OTP)
+ * @param otp_area_num OTP area number, 
+ *        TH25Q16UC, there are 3 OTP areas, so the otp_area_num should be 0,1 or 2.
+ *        other flash, there is only one OTP area, so don`t care the otp_area_num.
  * @note Warning!!! There is only one chance to lock the OTP!
  */
-void hal_flash_lock_otp(void)
+void hal_flash_lock_otp(uint8_t otp_area_num)
 {
     uint8_t read_sr1_cmd = FLASH_READ_STATUS_REG_1;
     uint8_t read_sr2_cmd = FLASH_READ_STATUS_REG_2;
     uint8_t write_sr_cmd[3];
     flash_status_reg1_t status1;
     flash_status_reg2_t status2;
+    uint8_t mid = hal_flash_read_mid();
 
 #if (FLASH_XIP == 1)
     GLOBAL_INT_DISABLE();
     flash_cache_disable();
 #endif
-
     hal_qspi_standard_read_byte(&status1.reg1_data, sizeof(uint8_t), &read_sr1_cmd, sizeof(read_sr1_cmd));
     hal_qspi_standard_read_byte(&status2.reg2_data, sizeof(uint8_t), &read_sr2_cmd, sizeof(read_sr2_cmd));
-
-    status2.bits.LB = 1;
-
+    if (mid == TH25Q16UC) {
+        hal_assert(otp_area_num < 3);
+        if (otp_area_num == 0) {
+            status2.bits_THU16.LB1 = 1;
+        } else if (otp_area_num == 1) {
+            status2.bits_THU16.LB2 = 1;
+        } else if (otp_area_num == 2) {
+            status2.bits_THU16.LB3 = 1;
+        }
+    } else {
+        status2.bits.LB = 1;
+    }
     write_sr_cmd[0] = FLASH_WRITE_NON_VOLATILE_SR;
     write_sr_cmd[1] = status1.reg1_data;
     write_sr_cmd[2] = status2.reg2_data;
@@ -832,7 +844,6 @@ void hal_flash_lock_otp(void)
     hal_flash_write_enable();
     hal_qspi_standard_write(write_sr_cmd, sizeof(write_sr_cmd));
     hal_flash_operation_wait();
-
 #if (FLASH_XIP == 1)
     flash_cache_init(0);
     GLOBAL_INT_RESTORE();
@@ -841,7 +852,8 @@ void hal_flash_lock_otp(void)
 
 /**
  * @brief Get Flash OTP State
- * @return 1:locked  0:unlock
+ * @return if only one OTP ( 1:locked  0:unlock)
+ *         TH25Q16UC has 3 OTP areas ( LB1<<1 | LB2<<2 | LB3<<3) will be returned
  */
 uint8_t hal_flash_get_otp_state(void)
 {
@@ -852,15 +864,24 @@ uint8_t hal_flash_get_otp_state(void)
     GLOBAL_INT_DISABLE();
     flash_cache_disable();
 #endif
-
     hal_qspi_standard_read_byte( &status2.reg2_data, sizeof(uint8_t), &read_sr2_cmd, sizeof(read_sr2_cmd));
-
 #if (FLASH_XIP == 1)
     flash_cache_init(0);
     GLOBAL_INT_RESTORE();
 #endif
 
-    return (uint8_t)status2.bits.LB;
+    uint8_t mid = hal_flash_read_mid();
+    uint8_t lock_bit = 0;
+    if (mid == TH25Q16UC) {
+        status2.bits_THU16.LB1 = 1;
+        status2.bits_THU16.LB2 = 1;
+        status2.bits_THU16.LB3 = 1;
+        lock_bit = ((status2.bits_THU16.LB1 << 0) | (status2.bits_THU16.LB2 << 1) | (status2.bits_THU16.LB3 << 2));
+    } else {
+        lock_bit = status2.bits.LB;
+    }
+
+    return lock_bit;
 }
 
 /**
@@ -870,7 +891,19 @@ uint8_t hal_flash_get_otp_state(void)
 void hal_flash_security_area_erase(uint32_t offset)
 {
     uint8_t erase_cmd_addr[4];
-    hal_assert(offset <= FLASH_SECURITY_SIZE_MAX);
+    uint8_t mid = hal_flash_read_mid();
+    if(mid == TH25Q16UC){
+        hal_assert(offset < (1024*3));
+        if (offset < 1024) {           //0~1023
+            offset = offset | 0x1000; //TH25Q16UC OTP area0 start from 0x1000
+        } else if (offset < (1024*2)) {//1024~2047
+            offset = offset | 0x2000; //TH25Q16UC OTP area1 start from 0x2000
+        } else if (offset < (1024*3)) {//2048~3071
+            offset = offset | 0x3000; //TH25Q16UC OTP area2 start from 0x3000
+        }
+    } else {
+        hal_assert(offset < FLASH_SECURITY_SIZE_MAX);
+    }
 
     erase_cmd_addr[0]= FLASH_SECURITY_ERASE;
     erase_cmd_addr[1]= (offset >> 16)&0xff;
@@ -881,11 +914,9 @@ void hal_flash_security_area_erase(uint32_t offset)
     GLOBAL_INT_DISABLE();
     flash_cache_disable();
 #endif
-
     hal_flash_write_enable();
     hal_qspi_standard_write(erase_cmd_addr, sizeof(erase_cmd_addr));
     hal_flash_operation_wait();
-
 #if (FLASH_XIP == 1)
     flash_cache_init(0);
     GLOBAL_INT_RESTORE();
@@ -898,19 +929,41 @@ void hal_flash_security_area_erase(uint32_t offset)
  */
 uint8_t hal_flash_security_area_program(uint32_t offset, uint32_t len, uint8_t * buf)
 {
-    hal_assert(offset <= FLASH_SECURITY_SIZE_MAX);
-    hal_assert((offset+len) <= FLASH_SECURITY_SIZE_MAX);
+    uint8_t mid = hal_flash_read_mid();
+    if (mid == TH25Q16UC) {
+        hal_assert(offset < (1024*3));
+        if (offset < 1024) {           //0~1023
+            offset = offset | 0x1000; //TH25Q16UC OTP area0 start from 0x1000
+        } else if (offset < (1024*2)) {//1024~2047
+            offset = offset | 0x2000; //TH25Q16UC OTP area1 start from 0x2000
+        } else if (offset < (1024*3)) {//2048~3071
+            offset = offset | 0x3000; //TH25Q16UC OTP area2 start from 0x3000
+        }
+    } else {
+        hal_assert(offset < FLASH_SECURITY_SIZE_MAX);
+    }
 
     return hal_flash_program_general(SECURITY_AREA, offset, len, buf);
 }
-
 
 /**
  * @brief Flash Read Security Area
  */
 void hal_flash_security_area_read(uint32_t offset, uint32_t len, uint8_t * buf)
 {
-    hal_assert((offset+len) <= FLASH_SECURITY_SIZE_MAX);
+    uint8_t mid = hal_flash_read_mid();
+    if (mid == TH25Q16UC) {
+        hal_assert(offset < (1024*3));
+        if (offset < 1024) {           //0~1023
+            offset = offset | 0x1000; //TH25Q16UC OTP area0 start from 0x1000
+        } else if (offset < (1024*2)) {//1024~2047
+            offset = offset | 0x2000; //TH25Q16UC OTP area1 start from 0x2000
+        } else if (offset < (1024*3)) {//2048~3071
+            offset = offset | 0x3000; //TH25Q16UC OTP area2 start from 0x3000
+        }
+    } else {
+        hal_assert(offset < FLASH_SECURITY_SIZE_MAX);
+    }
 
     uint8_t read_cmd[5];
     uint8_t page_num   = len / FLASH_SECURITY_PAGE_SIZE;
@@ -921,7 +974,6 @@ void hal_flash_security_area_read(uint32_t offset, uint32_t len, uint8_t * buf)
     GLOBAL_INT_DISABLE();
     flash_cache_disable();
 #endif
-
     for(i = 0; i < page_num; i++){
         read_cmd[0]= FLASH_SECURITY_READ;
         read_cmd[1]= (offset>>16)&0xff;
@@ -941,7 +993,6 @@ void hal_flash_security_area_read(uint32_t offset, uint32_t len, uint8_t * buf)
         read_cmd[4]= 0;//dumy data @XTX Flash Datasheet.
         hal_qspi_standard_read_byte(buf, remainder, read_cmd, sizeof(read_cmd));
     }
-
 #if (FLASH_XIP == 1)
     flash_cache_init(0);
     GLOBAL_INT_RESTORE();
