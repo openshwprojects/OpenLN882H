@@ -21,6 +21,8 @@ extern "C" {
   #define __NO_RETURN__         __attribute__((noreturn))
   #define __WEAK__              __attribute__((weak))
   #define __ZERO_INIT__         __attribute__((zero_init))
+  #define __WNO_RESTRICT__
+  #define __W_DEFAULT__
 
 /*------------------ ARM Compiler V6 -------------------*/
 #elif defined(__ARMCC_VERSION) && (__ARMCC_VERSION >= 6010050)
@@ -37,6 +39,8 @@ extern "C" {
   #define __NAKED__             __attribute__((naked))
   #define __WEAK__              __attribute__((weak))
   #define __ZERO_INIT__         __attribute__((zero_init))
+  #define __WNO_RESTRICT__
+  #define __W_DEFAULT__
 
 /*------------------ ICC Compiler ----------------------*/
 #elif defined(__ICCARM__)  || defined(__ICC430__) // __IAR_SYSTEMS_ICC__
@@ -90,6 +94,9 @@ extern "C" {
   #define __NAKED__             __attribute__((naked))
   #define __WEAK__              __attribute__((weak))
   #define __ZERO_INIT__         // NOTE: not supported
+  #define __WNO_RESTRICT__      _Pragma("GCC diagnostic push") \
+                                _Pragma("GCC diagnostic ignored \"-Wrestrict\"")
+  #define __W_DEFAULT__         _Pragma("GCC diagnostic pop")
 #endif
 
 // compiler same define

@@ -123,14 +123,24 @@ __STATIC_INLINE void soc_pll2xtal(void)
     sysc_awo_clk_src_sel_setf(0);       //0 = xtal 1 = pll
     sysc_cmp_pclk0_div_para_m1_setf(0); //0 = 1div
     sysc_cmp_pclk0_div_para_up_setf(1);
+#if defined(__CONFIG_CPU_80MHZ) && (__CONFIG_CPU_80MHZ)
+    sysc_cmp_timer4_div_para_m1_setf((20000000 / 1000000) - 1);
+    sysc_cmp_timer4_div_para_up_setf(1);
+#endif
     sysc_awo_syspll_en_setf(0);         //pll disable
 }
 
 __STATIC_INLINE void soc_xtal2pll(void)
 {
     sysc_awo_syspll_en_setf(1);         //pll enable
+#if defined(__CONFIG_CPU_80MHZ) && (__CONFIG_CPU_80MHZ)
+    sysc_cmp_pclk0_div_para_m1_setf(1); //1 = 2div
+    sysc_cmp_pclk0_div_para_up_setf(1);
+#else
     sysc_cmp_pclk0_div_para_m1_setf(3); //3 = 4div
     sysc_cmp_pclk0_div_para_up_setf(1);
+#endif
+
     sysc_awo_clk_src_sel_setf(1);       //0 = xtal 1 = pll
 }
 

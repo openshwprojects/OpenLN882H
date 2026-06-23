@@ -105,7 +105,7 @@ static uint8_t hal_flash_update_with_volatile(void)
     uint8_t  buf[10] = {0,};
 
     //1. read flash ID
-    if(hal_flash_read_mid() != TH25Q16HB){
+    if(hal_flash_read_id() != TH25Q16HB_ID){
         return 0;
     }
 
@@ -566,7 +566,7 @@ uint32_t hal_flash_read_id(void)
     GLOBAL_INT_RESTORE();
 #endif
 
-    value = (read_back[0] << 16) | (read_back[1] << 8) | (read_back[2]);
+    value = (read_back[0] << 16) | (read_back[1] << 8) | (read_back[2]); /* MID | MemType | Capacity */
     return value;
 }
 
@@ -817,7 +817,7 @@ void hal_flash_lock_otp(uint8_t otp_area_num)
     uint8_t write_sr_cmd[3];
     flash_status_reg1_t status1;
     flash_status_reg2_t status2;
-    uint8_t mid = hal_flash_read_mid();
+    uint32_t id = hal_flash_read_id();
 
 #if (FLASH_XIP == 1)
     GLOBAL_INT_DISABLE();
@@ -825,14 +825,14 @@ void hal_flash_lock_otp(uint8_t otp_area_num)
 #endif
     hal_qspi_standard_read_byte(&status1.reg1_data, sizeof(uint8_t), &read_sr1_cmd, sizeof(read_sr1_cmd));
     hal_qspi_standard_read_byte(&status2.reg2_data, sizeof(uint8_t), &read_sr2_cmd, sizeof(read_sr2_cmd));
-    if (mid == TH25Q16UC) {
+    if (id == TH25Q16UC_ID || id == ZB25VQ16E_ID || id == TH25Q32HA_ID) {
         hal_assert(otp_area_num < 3);
         if (otp_area_num == 0) {
-            status2.bits_THU16.LB1 = 1;
+            status2.bits_3LB.LB1 = 1;
         } else if (otp_area_num == 1) {
-            status2.bits_THU16.LB2 = 1;
+            status2.bits_3LB.LB2 = 1;
         } else if (otp_area_num == 2) {
-            status2.bits_THU16.LB3 = 1;
+            status2.bits_3LB.LB3 = 1;
         }
     } else {
         status2.bits.LB = 1;
@@ -870,13 +870,13 @@ uint8_t hal_flash_get_otp_state(void)
     GLOBAL_INT_RESTORE();
 #endif
 
-    uint8_t mid = hal_flash_read_mid();
+    uint32_t id = hal_flash_read_id();
     uint8_t lock_bit = 0;
-    if (mid == TH25Q16UC) {
-        status2.bits_THU16.LB1 = 1;
-        status2.bits_THU16.LB2 = 1;
-        status2.bits_THU16.LB3 = 1;
-        lock_bit = ((status2.bits_THU16.LB1 << 0) | (status2.bits_THU16.LB2 << 1) | (status2.bits_THU16.LB3 << 2));
+    if (id == TH25Q16UC_ID || id == ZB25VQ16E_ID || id == TH25Q32HA_ID) {
+        status2.bits_3LB.LB1 = 1;
+        status2.bits_3LB.LB2 = 1;
+        status2.bits_3LB.LB3 = 1;
+        lock_bit = ((status2.bits_3LB.LB1 << 0) | (status2.bits_3LB.LB2 << 1) | (status2.bits_3LB.LB3 << 2));
     } else {
         lock_bit = status2.bits.LB;
     }
@@ -891,15 +891,15 @@ uint8_t hal_flash_get_otp_state(void)
 void hal_flash_security_area_erase(uint32_t offset)
 {
     uint8_t erase_cmd_addr[4];
-    uint8_t mid = hal_flash_read_mid();
-    if(mid == TH25Q16UC){
+    uint32_t id = hal_flash_read_id();
+    if(id == TH25Q16UC_ID || id == ZB25VQ16E_ID || id == TH25Q32HA_ID){
         hal_assert(offset < (1024*3));
         if (offset < 1024) {           //0~1023
-            offset = offset | 0x1000; //TH25Q16UC OTP area0 start from 0x1000
+            offset = offset | 0x1000;  //OTP area0 start from 0x1000
         } else if (offset < (1024*2)) {//1024~2047
-            offset = offset | 0x2000; //TH25Q16UC OTP area1 start from 0x2000
+            offset = offset | 0x2000;  //OTP area1 start from 0x2000
         } else if (offset < (1024*3)) {//2048~3071
-            offset = offset | 0x3000; //TH25Q16UC OTP area2 start from 0x3000
+            offset = offset | 0x3000;  //OTP area2 start from 0x3000
         }
     } else {
         hal_assert(offset < FLASH_SECURITY_SIZE_MAX);
@@ -929,15 +929,15 @@ void hal_flash_security_area_erase(uint32_t offset)
  */
 uint8_t hal_flash_security_area_program(uint32_t offset, uint32_t len, uint8_t * buf)
 {
-    uint8_t mid = hal_flash_read_mid();
-    if (mid == TH25Q16UC) {
+    uint32_t id = hal_flash_read_id();
+    if (id == TH25Q16UC_ID || id == ZB25VQ16E_ID || id == TH25Q32HA_ID) {
         hal_assert(offset < (1024*3));
         if (offset < 1024) {           //0~1023
-            offset = offset | 0x1000; //TH25Q16UC OTP area0 start from 0x1000
+            offset = offset | 0x1000;  //OTP area0 start from 0x1000
         } else if (offset < (1024*2)) {//1024~2047
-            offset = offset | 0x2000; //TH25Q16UC OTP area1 start from 0x2000
+            offset = offset | 0x2000;  //OTP area1 start from 0x2000
         } else if (offset < (1024*3)) {//2048~3071
-            offset = offset | 0x3000; //TH25Q16UC OTP area2 start from 0x3000
+            offset = offset | 0x3000;  //OTP area2 start from 0x3000
         }
     } else {
         hal_assert(offset < FLASH_SECURITY_SIZE_MAX);
@@ -951,15 +951,15 @@ uint8_t hal_flash_security_area_program(uint32_t offset, uint32_t len, uint8_t *
  */
 void hal_flash_security_area_read(uint32_t offset, uint32_t len, uint8_t * buf)
 {
-    uint8_t mid = hal_flash_read_mid();
-    if (mid == TH25Q16UC) {
+    uint32_t id = hal_flash_read_id();
+    if (id == TH25Q16UC_ID || id == ZB25VQ16E_ID || id == TH25Q32HA_ID) {
         hal_assert(offset < (1024*3));
         if (offset < 1024) {           //0~1023
-            offset = offset | 0x1000; //TH25Q16UC OTP area0 start from 0x1000
+            offset = offset | 0x1000;  //OTP area0 start from 0x1000
         } else if (offset < (1024*2)) {//1024~2047
-            offset = offset | 0x2000; //TH25Q16UC OTP area1 start from 0x2000
+            offset = offset | 0x2000;  //OTP area1 start from 0x2000
         } else if (offset < (1024*3)) {//2048~3071
-            offset = offset | 0x3000; //TH25Q16UC OTP area2 start from 0x3000
+            offset = offset | 0x3000;  //OTP area2 start from 0x3000
         }
     } else {
         hal_assert(offset < FLASH_SECURITY_SIZE_MAX);

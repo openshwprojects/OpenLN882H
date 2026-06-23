@@ -11,11 +11,14 @@
 #include "hal/hal_qspi.h"
 
 
-/****************************  Manufacturer ID Define  ************************/
-#define TH25Q16HB    0xEB
-#define TH25Q16UC    0xCD
-#define GT25Q16B_MID 0xC4
-#define GD25WQ16E    0xC8
+/**************  flash ID Define(MID / memType / Capacity)  *******************/
+#define TH25Q16HB_ID  0xEB6015 //2MB //OTP area 1024*1 bytes, 1bit lock [erase unit: 1KB]
+#define TH25Q16UC_ID  0xCD7115 //2MB //OTP area 1024*3 bytes, 3bit lock [erase unit: 1KB]
+#define TH25Q32HA_ID  0xCD6016 //4MB //OTP area 1024*3 bytes, 3bit lock [erase unit: 1KB]
+#define GT25Q16B_ID   0xC4601F //2MB //OTP area 1024*1 bytes, 1bit lock [erase unit: 1KB]
+#define GT25Q40D_ID   0xC44013 //512 //OTP area 1024*1 bytes, 1bit lock [erase unit: 512Byte]
+#define ZB25VQ16E_ID  0x5E4015 //2MB //OTP area 1024*3 bytes, 3bit lock [erase unit: 1KB]
+
 
 /****************************  Data types and Macros  ************************/
 #define FLASH_QUAD_READ_DUMMY_CLOCKS    8
@@ -89,25 +92,26 @@ typedef union
 {
   struct
   {
-      uint8_t Res1  : 1;// 
-      uint8_t QE    : 1;//Quad Enable
-      uint8_t LB    : 1;//One Time Program   
-      uint8_t Res2  : 3;// 
-      uint8_t CMP   : 1;// 
-      uint8_t Res3  : 1;
-  }bits;
+      uint8_t SPR1  : 1;
+      uint8_t QE    : 1;/* Quad Enable */
+      uint8_t LB    : 1;/* OTP Lock Bit */
+      uint8_t Res2  : 3;
+      uint8_t CMP   : 1;
+      uint8_t SUS   : 1;
+  }bits; /* TH25Q16HB, GT25Q16B, GT25Q40D */
 
   struct
   {
-      uint8_t SRP1  : 1;// 
-      uint8_t QE    : 1;//Quad Enable
-      uint8_t DC    : 1;//Dummy Clock Cycle Control for Fast Read
-      uint8_t LB1   : 1;//Lock OTP1    
-      uint8_t LB2   : 1;//Lock OTP2    
-      uint8_t LB3   : 1;//Lock OTP3    
-      uint8_t CMP   : 1;// 
+      uint8_t SRP1  : 1;
+      uint8_t QE    : 1;/* Quad Enable */
+      uint8_t DC_SUS: 1;/* (DC:TH25Q16UC, TH25Q32HA Dummy Clk Cycle Control for Fast Read) */
+                        /* (SUS2: ZB25VQ16E 0:Program not suspended, 1:Program suspended) */
+      uint8_t LB1   : 1;/* Lock OTP1 */
+      uint8_t LB2   : 1;/* Lock OTP2 */
+      uint8_t LB3   : 1;/* Lock OTP3 */
+      uint8_t CMP   : 1;
       uint8_t SUS   : 1;
-  }bits_THU16;
+  }bits_3LB; /* TH25Q16UC, TH25Q32HA, ZB25VQ16E */
   uint8_t reg2_data;
 } flash_status_reg2_t;
 

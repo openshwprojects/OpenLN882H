@@ -12,46 +12,47 @@ static char stdout_buf[WRAP_STDOUT_BUF_SIZE];
   #include "osal/osal.h"
   OS_Mutex_t stdout_mutex;
 
-  static void printf_mutex_lock(void)
+  static int printf_mutex_lock(void)
   {
       if (__get_PRIMASK() || \
           __get_FAULTMASK() || \
           __get_IPSR() || \
           !OS_ThreadIsSchedulerRunning())
       {
-          return;
+          return 0;
       }
 
       if (!OS_MutexIsValid(&stdout_mutex)) {
-          OS_MutexCreate(&stdout_mutex);
+          taskENTER_CRITICAL();
+          if (!OS_MutexIsValid(&stdout_mutex)) { /* double check */
+              OS_MutexCreate(&stdout_mutex);
+          }
+          taskEXIT_CRITICAL();
       }
 
-      OS_MutexLock(&stdout_mutex, OS_WAIT_FOREVER);
+      if (OS_OK == OS_MutexLock(&stdout_mutex, OS_WAIT_FOREVER)) {
+          return 1;
+      }
+      return 0;
   }
 
-  static void printf_mutex_unlock(void)
+  static int printf_mutex_unlock(void)
   {
-      if (__get_PRIMASK() || \
-          __get_FAULTMASK() || \
-          __get_IPSR() || \
-          !OS_ThreadIsSchedulerRunning())
-      {
-          return;
-      }
-
       if (OS_MutexIsValid(&stdout_mutex)) {
           OS_MutexUnlock(&stdout_mutex);
+          return 1;
       }
+      return 0;
   }
 #else
-  static void printf_mutex_lock(void){};
-  static void printf_mutex_unlock(void){};
+  static int printf_mutex_lock(void){return 0;};
+  static int printf_mutex_unlock(void){return 0;};
 #endif
 
 
 void __sprintf(const char *tag, stdio_write_fn write, const char *format, va_list args)
 {
-    printf_mutex_lock();
+    int locked = printf_mutex_lock();
 
     vsnprintf(stdout_buf, WRAP_STDOUT_BUF_SIZE, format, args);
 
@@ -63,7 +64,9 @@ void __sprintf(const char *tag, stdio_write_fn write, const char *format, va_lis
         write(stdout_buf, strlen(stdout_buf));
     }
 
-    printf_mutex_unlock();
+    if (locked) {
+        printf_mutex_unlock();
+    }
 }
 
 void __wrap_sprintf(stdio_write_fn write, const char *format, ...)
@@ -77,10 +80,13 @@ void __wrap_sprintf(stdio_write_fn write, const char *format, ...)
 
 void __wrap_stdio_raw_data_flush(const char *buff, stdio_write_fn write, size_t size)
 {
-    printf_mutex_lock();
-    if(write)
-    {
+    int locked = printf_mutex_lock();
+
+    if (write) {
         write(buff, size);
     }
-    printf_mutex_unlock();
+
+    if (locked) {
+        printf_mutex_unlock();
+    }
 }
