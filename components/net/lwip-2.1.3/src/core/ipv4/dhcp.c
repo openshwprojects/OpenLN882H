@@ -642,6 +642,11 @@ dhcp_handle_ack(struct netif *netif, struct dhcp_msg *msg_in)
   ip4_addr_set_zero(&dhcp->offered_si_addr);
 #endif /* LWIP_DHCP_BOOTP_FILE */
 
+  /* Fast DHCP can receive an ACK without an earlier offer. */
+  if (dhcp_option_given(dhcp, DHCP_OPTION_IDX_SERVER_ID)) {
+    ip_addr_set_ip4_u32(&dhcp->server_ip_addr, lwip_htonl(dhcp_get_option_value(dhcp, DHCP_OPTION_IDX_SERVER_ID)));
+  }
+
   /* lease time given? */
   if (dhcp_option_given(dhcp, DHCP_OPTION_IDX_LEASE_TIME)) {
     /* remember offered lease time */
@@ -2015,7 +2020,7 @@ dhcp_create_msg(struct netif *netif, struct dhcp *dhcp, u8_t message_type, u16_t
   msg_out->xid = lwip_htonl(dhcp->xid);
 #if LWIP_DHCP_SECONDS_ELAPSE
   if ((message_type == DHCP_DISCOVER) || (message_type == DHCP_REQUEST)) {
-    msg_out->secs = (uint16_t)((sys_now() - dhcp->seconds_elapsed) / 1000); //Record the time of the first DHCP discover/request
+    msg_out->secs = lwip_htons((u16_t)((sys_now() - dhcp->seconds_elapsed) / 1000)); //Record the time of the first DHCP discover/request
   }
 #endif
   /* we don't need the broadcast flag since we can receive unicast traffic
