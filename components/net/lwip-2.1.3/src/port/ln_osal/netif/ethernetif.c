@@ -193,22 +193,61 @@ static void sta_netif_link_changed_cb(struct netif *nif) {
     LOG(LOG_LVL_DEBUG, "[%s:%d]\r\n", __func__, __LINE__);
 }
 
+#if (LWIP_CONFIG_FAST_DHCP)
+#include "ln_kv_api.h"
+#define FAST_CONN_IP_INFO  (const char *)"_fastconn_ip_info"
+static tcpip_ip_info_t g_ip_info = {0};
+
+/* ---------------dhcp.c defined------------------*/
+extern u8_t is_fast_dhcp;
+extern ip_addr_t offered_ip_addr;
+extern ip_addr_t offered_gw_addr;
+extern ip_addr_t offered_mask_addr;
+extern ip_addr_t offered_dns_addr;
+/* ---------------dhcp.c defined------------------*/
+
+static int _fastconn_set_ip_info(tcpip_ip_info_t *ip_info) {
+    if (KV_ERR_NONE == ln_kv_set(FAST_CONN_IP_INFO, (const void *)ip_info, sizeof(tcpip_ip_info_t))) {
+        return 0;
+    }
+    return -1;
+}
+
+static int _fastconn_get_ip_info(tcpip_ip_info_t *ip_info) {
+    size_t v_len = 0;
+    if (KV_ERR_NONE == ln_kv_get(FAST_CONN_IP_INFO, (void *)ip_info, sizeof(tcpip_ip_info_t), &v_len)) {
+        hexdump(LOG_LVL_INFO, "_fastconn_ip_info", ip_info, sizeof(tcpip_ip_info_t));
+        if ((0 == memcmp(&ip_info->ip, "\x00\x00\x00\x00", 4)) || (0 == memcmp(&ip_info->ip, "\xFF\xFF\xFF\xFF", 4))) {
+            return -2;
+        } else {
+            return 0;
+        }
+    }
+    return -1;
+}
+#endif /* LWIP_CONFIG_FAST_DHCP */
+
 static void sta_netif_status_changed_cb(struct netif *nif)
 {
     if (!ip4_addr_cmp(ip_2_ip4(&nif->ip_addr), IP4_ADDR_ANY4))
     {
 #if (LWIP_DHCP != 0)
-        if (dhcp_supplied_address(nif) && (nif->flags & NETIF_FLAG_UP)
+        if (dhcp_supplied_address(nif) && (nif->flags & NETIF_FLAG_UP) && (netif_is_link_up(nif)))
 #else
-        if ((nif->flags & NETIF_FLAG_UP)
+        if ((nif->flags & NETIF_FLAG_UP) && (netif_is_link_up(nif)))
 #endif
-            && (netif_is_link_up(nif))) {
+        {
             print_netdev_info(nif);
             wifi_set_allow_cpu_sleep_flag(1);
-            if (g_get_ip_cb)
-            {
+            if (g_get_ip_cb) {
                 g_get_ip_cb(nif);
             }
+#if (LWIP_CONFIG_FAST_DHCP)
+            if (dhcp_supplied_address(nif)) {
+                netdev_get_ip_info(NETIF_IDX_STA, &g_ip_info);
+                _fastconn_set_ip_info(&g_ip_info);
+            }
+#endif /* LWIP_CONFIG_FAST_DHCP */
         }
     }
 }
@@ -275,12 +314,30 @@ int netdev_set_state(netif_idx_t nif_idx, netdev_state_t state)
             netif_set_status_callback(nif, sta_netif_status_changed_cb);
             netif_set_link_callback(nif, sta_netif_link_changed_cb);
 
+            if (!g_STA_static_IP) {
+#if (LWIP_CONFIG_FAST_DHCP)
+                int ret = _fastconn_get_ip_info(&g_ip_info);
+                if (0 != ret) {
+                    netifapi_dhcp_stop(nif);
+                    netifapi_dhcp_start(nif); //DHCP
+                    LOG(LOG_LVL_INFO, ">>>>>>>>>>FAST_CONN: STA start NORMAL DHCP!\r\n");
+                } else {
+                    is_fast_dhcp = 1;
+                    memcpy(&offered_ip_addr,   &g_ip_info.ip,      sizeof(ip_addr_t));
+                    memcpy(&offered_mask_addr, &g_ip_info.netmask, sizeof(ip_addr_t));
+                    memcpy(&offered_gw_addr,   &g_ip_info.gw,      sizeof(ip_addr_t));
+                    netifapi_dhcp_stop(nif);
+                    netifapi_dhcp_start(nif); //DHCP
+                    LOG(LOG_LVL_INFO, ">>>>>>>>>>FAST_CONN: STA start FAST DHCP!\r\n");
+                }
+#else
 #if (LWIP_DHCP != 0)
-            netifapi_dhcp_stop(nif);
-            if (! g_STA_static_IP) {
-            	netifapi_dhcp_start(nif);
+                netifapi_dhcp_stop(nif);
+                netifapi_dhcp_start(nif);
+                LOG(LOG_LVL_INFO, ">>>>>>>>>>Normal_CONN: STA start NORMAL DHCP!\r\n");
+#endif /* (LWIP_DHCP != 0) */
+#endif /* LWIP_CONFIG_FAST_DHCP */
             }
-#endif
         }
         else
         {

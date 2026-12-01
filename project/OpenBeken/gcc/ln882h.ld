@@ -22,20 +22,8 @@ SECTIONS
 
 		*hal_qspi.o*(.text*)
 		*hal_cache.o*(.text*)
-		*hal_dma.o*(.text*)
-		*hal_rtc.o*(.text*)
 		*qspi.o*(.text*)
 		*flash.o*(.text*)
-		*port.o*(.text*)
-
-		/* Optional .text part*/
-		/*
-		*hal_uart.o*(.text)
-		*log.o*(.text)
-		*serial.o*(.text)
-		*serial_hw.o*(.text)
-		*fifobuf.o*(.text)
-		*/
 
 		. = ALIGN(4);
 		/* all RW data in ram0 of wlan shared memory and lwip pubf pool are not in this section, they are in .bss section */
@@ -144,7 +132,7 @@ SECTIONS
 
 	/* Group unwind sections together: */
 	.ARM.extab : { *(.ARM.extab*) }
-	.ARM.exidx : { *(.ARM.exidx*) }
+	.ARM.exidx : { __exidx_start = .; *(.ARM.exidx*) __exidx_end = .; }
 
 	/DISCARD/ : {
         *(.ARM.exidx.exit.text)
