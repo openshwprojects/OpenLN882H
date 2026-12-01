@@ -131,12 +131,12 @@ void hal_ext_init(ext_int_sense_t ext_int_sense,ext_trig_mode_t ext_trig_mode,ha
                     break;
             }
             if(en == HAL_ENABLE){
-                en_status |= 3 << 0;
-                pin_status|= 3 << 0;
+                en_status |= 1 << 3;
+                pin_status|= 1 << 3;
             }
             else if(en == HAL_DISABLE){
-                en_status &= ~(3 << 0);
-                pin_status &= ~(3 << 0);
+                en_status &= ~(1 << 3);
+                pin_status &= ~(1 << 3);
             }
             break;
         }

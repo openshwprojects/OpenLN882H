@@ -48,7 +48,7 @@ void OS_DefineHeapRegions(void)
 
 int OS_HeapSizeGet(void)
 {
-    return HEAP0_LEN;
+    return (int)HEAP0_LEN;
 }
 
 #if defined(__CC_ARM)

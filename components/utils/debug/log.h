@@ -6,6 +6,9 @@
 #include "proj_config.h"
 #include "utils/wrap_stdio.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define LOG_LVL_EMERG               0
 #define LOG_LVL_ERROR               (LOG_LVL_EMERG + 1)
@@ -35,5 +38,8 @@ int log_stdio_write(char *buf, size_t size);
     #define LOG(level,...);
 #endif
 
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* __LOG_H__ */

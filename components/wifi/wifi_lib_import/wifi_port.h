@@ -41,6 +41,11 @@ typedef struct
 
 const wlib_wifi_data_rate_t *wlib_data_rate_info_get(void);
 
+void  wlib_get_xtal_cap_table(uint8_t *tab, uint16_t tab_size);
+void  wlib_get_tx_scal_table(uint8_t *tab, uint16_t tab_size);
+void  wlib_update_rf_temp_cfg_hook(uint8_t temp_sect);
+void  wlib_rf_init_hook(void);
+
 /* hardware for MAC Interrupt */
 void    wlib_mac_isr_enable(void);
 void    wlib_mac_isr_disable(void);

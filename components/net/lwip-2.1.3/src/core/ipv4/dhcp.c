@@ -182,6 +182,14 @@ static u32_t xid;
 static u8_t xid_initialised;
 #endif /* DHCP_GLOBAL_XID */
 
+#if LWIP_CONFIG_FAST_DHCP
+u8_t is_fast_dhcp = 0;
+ip_addr_t offered_ip_addr;
+ip_addr_t offered_mask_addr;
+ip_addr_t offered_gw_addr;
+ip_addr_t offered_dns_addr;
+#endif /* LWIP_CONFIG_FAST_DHCP */
+
 #define dhcp_option_given(dhcp, idx)          (dhcp_rx_options_given[idx] != 0)
 #define dhcp_got_option(dhcp, idx)            (dhcp_rx_options_given[idx] = 1)
 #define dhcp_clear_option(dhcp, idx)          (dhcp_rx_options_given[idx] = 0)
@@ -396,8 +404,13 @@ dhcp_select(struct netif *netif)
     options_out_len = dhcp_option(options_out_len, msg_out->options, DHCP_OPTION_REQUESTED_IP, 4);
     options_out_len = dhcp_option_long(options_out_len, msg_out->options, lwip_ntohl(ip4_addr_get_u32(&dhcp->offered_ip_addr)));
 
-    options_out_len = dhcp_option(options_out_len, msg_out->options, DHCP_OPTION_SERVER_ID, 4);
-    options_out_len = dhcp_option_long(options_out_len, msg_out->options, lwip_ntohl(ip4_addr_get_u32(ip_2_ip4(&dhcp->server_ip_addr))));
+#if LWIP_CONFIG_FAST_DHCP
+    if(lwip_ntohl(ip4_addr_get_u32(ip_2_ip4(&dhcp->server_ip_addr))) != 0)
+#endif /* LWIP_CONFIG_FAST_DHCP */
+    {
+        options_out_len = dhcp_option(options_out_len, msg_out->options, DHCP_OPTION_SERVER_ID, 4);
+        options_out_len = dhcp_option_long(options_out_len, msg_out->options, lwip_ntohl(ip4_addr_get_u32(ip_2_ip4(&dhcp->server_ip_addr))));
+    }
 
     options_out_len = dhcp_option(options_out_len, msg_out->options, DHCP_OPTION_PARAMETER_REQUEST_LIST, LWIP_ARRAYSIZE(dhcp_discover_request_options));
     for (i = 0; i < LWIP_ARRAYSIZE(dhcp_discover_request_options); i++) {
@@ -566,6 +579,11 @@ dhcp_t1_timeout(struct netif *netif)
                 ("dhcp_t1_timeout(): must renew\n"));
     /* This slightly different to RFC2131: DHCPREQUEST will be sent from state
        DHCP_STATE_RENEWING, not DHCP_STATE_BOUND */
+#if LWIP_DHCP_SECONDS_ELAPSE
+    if (dhcp->state != DHCP_STATE_RENEWING) {
+      dhcp->seconds_elapsed = sys_now();
+    }
+#endif
     dhcp_renew(netif);
     /* Calculate next timeout */
     if (((dhcp->t2_timeout - dhcp->lease_used) / 2) >= ((60 + DHCP_COARSE_TIMER_SECS / 2) / DHCP_COARSE_TIMER_SECS)) {
@@ -761,6 +779,10 @@ dhcp_start(struct netif *netif)
     return ERR_MEM;
   }
 
+#if LWIP_CONFIG_FAST_DHCP
+//    is_fast_dhcp = 0;
+#endif /* LWIP_CONFIG_FAST_DHCP */
+
   /* no DHCP client attached yet? */
   if (dhcp == NULL) {
     LWIP_DEBUGF(DHCP_DEBUG | LWIP_DBG_TRACE, ("dhcp_start(): mallocing new DHCP client\n"));
@@ -780,6 +802,21 @@ dhcp_start(struct netif *netif)
     if (dhcp->pcb_allocated != 0) {
       dhcp_dec_pcb_refcount(); /* free DHCP PCB if not needed any more */
     }
+
+#if LWIP_CONFIG_FAST_DHCP
+    if(lwip_ntohl(ip4_addr_get_u32(&dhcp->offered_ip_addr)) != 0){
+        if (dhcp_inc_pcb_refcount() != ERR_OK) { /* ensure DHCP PCB is allocated */
+            return ERR_MEM;
+        }
+        dhcp->pcb_allocated = 1;
+        #if LWIP_DHCP_SECONDS_ELAPSE
+        dhcp->seconds_elapsed = sys_now();
+        #endif /* LWIP_DHCP_SECONDS_ELAPSE */
+        is_fast_dhcp = 1;
+        result = dhcp_reboot(netif);
+        return result;
+    }
+#endif /* LWIP_CONFIG_FAST_DHCP */
     /* dhcp is cleared below, no need to reset flag*/
   }
 
@@ -800,8 +837,23 @@ dhcp_start(struct netif *netif)
     return ERR_OK;
   }
 
-  /* (re)start the DHCP negotiation */
-  result = dhcp_discover(netif);
+#if LWIP_DHCP_SECONDS_ELAPSE
+  dhcp->seconds_elapsed = sys_now();
+#endif
+
+#if LWIP_CONFIG_FAST_DHCP
+  if (is_fast_dhcp && ip_2_ip4(&offered_ip_addr)->addr && ip_2_ip4(&offered_gw_addr)->addr && ip_2_ip4(&offered_mask_addr)->addr) {
+      dhcp->offered_ip_addr.addr = ip_2_ip4(&offered_ip_addr)->addr;
+      dhcp->offered_sn_mask.addr = ip_2_ip4(&offered_mask_addr)->addr;
+      dhcp->offered_gw_addr.addr = ip_2_ip4(&offered_gw_addr)->addr;
+      result = dhcp_reboot(netif);
+  } else
+#endif /* LWIP_CONFIG_FAST_DHCP */
+  {
+      /* (re)start the DHCP negotiation */
+      result = dhcp_discover(netif);
+  }
+
   if (result != ERR_OK) {
     /* free resources allocated above */
     dhcp_release_and_stop(netif);
@@ -878,6 +930,9 @@ dhcp_network_changed(struct netif *netif)
     case DHCP_STATE_BOUND:
     case DHCP_STATE_REBOOTING:
       dhcp->tries = 0;
+#if LWIP_DHCP_SECONDS_ELAPSE
+      dhcp->seconds_elapsed = sys_now();
+#endif
       dhcp_reboot(netif);
       break;
     case DHCP_STATE_OFF:
@@ -896,6 +951,9 @@ dhcp_network_changed(struct netif *netif)
 #endif /* LWIP_DHCP_AUTOIP_COOP */
       /* ensure we start with short timeouts, even if already discovering */
       dhcp->tries = 0;
+#if LWIP_DHCP_SECONDS_ELAPSE
+      dhcp->seconds_elapsed = sys_now();
+#endif
       dhcp_discover(netif);
       break;
   }
@@ -959,6 +1017,11 @@ dhcp_decline(struct netif *netif)
     options_out_len = dhcp_option(options_out_len, msg_out->options, DHCP_OPTION_REQUESTED_IP, 4);
     options_out_len = dhcp_option_long(options_out_len, msg_out->options, lwip_ntohl(ip4_addr_get_u32(&dhcp->offered_ip_addr)));
 
+    //tuya 在dhcp release的时候，向服务器上报的option中包含server的IP
+    options_out_len = dhcp_option(options_out_len, msg_out->options, DHCP_OPTION_SERVER_ID, 4);
+    options_out_len = dhcp_option_long(options_out_len, msg_out->options, lwip_ntohl(ip_addr_get_ip4_u32(&dhcp->server_ip_addr)));
+    //tuya end
+
     LWIP_HOOK_DHCP_APPEND_OPTIONS(netif, dhcp, DHCP_STATE_BACKING_OFF, msg_out, DHCP_DECLINE, &options_out_len);
     dhcp_option_trailer(options_out_len, msg_out->options, p_out);
 
@@ -999,6 +1062,10 @@ dhcp_discover(struct netif *netif)
 
   LWIP_DEBUGF(DHCP_DEBUG | LWIP_DBG_TRACE, ("dhcp_discover()\n"));
 
+#if LWIP_CONFIG_FAST_DHCP
+  is_fast_dhcp = 0;
+#endif /* LWIP_CONFIG_FAST_DHCP */
+
   ip4_addr_set_any(&dhcp->offered_ip_addr);
   dhcp_set_state(dhcp, DHCP_STATE_SELECTING);
   /* create and initialize the DHCP message header */
@@ -1035,11 +1102,9 @@ dhcp_discover(struct netif *netif)
   }
 #endif /* LWIP_DHCP_AUTOIP_COOP */
 #if (LWIP_USE_LN_USER_CHANGE)
-  // lightningsemi change:
-  // Wifi environment, the first dhcp interaction process may not complete due to packet loss, and the ip acquisition was slow.
-  // This then causes the time to get the IP to become very long.
-  // This change circumvents the problem.
-  msecs = (u16_t)((dhcp->tries < 4 ? 1 << dhcp->tries :  8 ) * 1000); //retry=1,2,3 => 2->4->8  8 8 8 8...
+  /* Merge B's modified to fix issue of 7231 can't reconnect AP when the AP subnet changed. */
+  msecs = (u16_t)((dhcp->tries < 6 ? 1 << dhcp->tries : 60) * 250);
+//  msecs = (u16_t)((dhcp->tries < 4 ? 1 << dhcp->tries :  8 ) * 1000); //retry=1,2,3 => 2->4->8  8 8 8 8...
 #else
   msecs = (u16_t)((dhcp->tries < 6? 1 << dhcp->tries : 60) * 1000);
 #endif
@@ -1920,7 +1985,13 @@ dhcp_create_msg(struct netif *netif, struct dhcp *dhcp, u8_t message_type, u16_t
               (p_out->len >= sizeof(struct dhcp_msg)));
 
   /* DHCP_REQUEST should reuse 'xid' from DHCPOFFER */
-  if ((message_type != DHCP_REQUEST) || (dhcp->state == DHCP_STATE_REBOOTING)) {
+
+#if LWIP_CONFIG_FAST_DHCP
+    if ((is_fast_dhcp == 1) || (message_type != DHCP_REQUEST) || (dhcp->state == DHCP_STATE_REBOOTING)) {
+#else
+    if ((message_type != DHCP_REQUEST) || (dhcp->state == DHCP_STATE_REBOOTING)) {
+#endif /* LWIP_CONFIG_FAST_DHCP */
+
     /* reuse transaction identifier in retransmissions */
     if (dhcp->tries == 0) {
 #if DHCP_CREATE_RAND_XID && defined(LWIP_RAND)
@@ -1942,6 +2013,11 @@ dhcp_create_msg(struct netif *netif, struct dhcp *dhcp, u8_t message_type, u16_t
   msg_out->htype = LWIP_IANA_HWTYPE_ETHERNET;
   msg_out->hlen = netif->hwaddr_len;
   msg_out->xid = lwip_htonl(dhcp->xid);
+#if LWIP_DHCP_SECONDS_ELAPSE
+  if ((message_type == DHCP_DISCOVER) || (message_type == DHCP_REQUEST)) {
+    msg_out->secs = (uint16_t)((sys_now() - dhcp->seconds_elapsed) / 1000); //Record the time of the first DHCP discover/request
+  }
+#endif
   /* we don't need the broadcast flag since we can receive unicast traffic
      before being fully configured! */
   /* set ciaddr to netif->ip_addr based on message_type and state */
