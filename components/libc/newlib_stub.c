@@ -200,21 +200,9 @@ void *_malloc_r(struct _reent *ptr, size_t size)
 void *_realloc_r(struct _reent *ptr, void *old, size_t newlen)
 {
     void *res = NULL;
-    if (newlen == 0) {
-        OS_Free(old);
-        return NULL;
-    }
 
-    res = (void *)OS_Malloc(newlen);
-
-    if (old == NULL) {
-        return res;
-    }
-
-    if (res != NULL) {
-        memcpy(res, old, newlen);
-        OS_Free(old);
-    } else {
+    res = OS_Realloc(old, newlen);
+    if ((res == NULL) && (newlen != 0)) {
         ptr->_errno = ENOMEM;
     }
 

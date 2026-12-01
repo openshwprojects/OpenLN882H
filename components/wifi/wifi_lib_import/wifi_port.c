@@ -299,23 +299,7 @@ void wlib_free(void *ptr)
 
 void *wlib_realloc(void *old, int newlen)
 {
-    void *res = NULL;
-    if (newlen == 0) {
-        wlib_free(old);
-        return NULL;
-    }
-
-    res = (void *)wlib_malloc(newlen);
-
-    if (old == NULL) {
-        return res;
-    }
-
-    if (res != NULL) {
-        memcpy(res, old, newlen);
-        wlib_free(old);
-    }
-    return res;
+    return OS_Realloc(old, newlen);
 }
 
 void *wlib_calloc(int nmemb, int size)
